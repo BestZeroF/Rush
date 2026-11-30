@@ -1,0 +1,20 @@
+# Caché interna de Godot 4 (no ignores *.import, guardan los UIDs)
+.godot/
+
+# Configuración local de VS Code (puertos y rutas por equipo)
+.vscode/
+
+# Persistencia local de pruebas y fantasmas
+rush_data.json
+ghost_*.json
+
+# Exportaciones compiladas
+builds/
+export/
+*.exe
+*.x86_64
+*.pck
+
+# Basura del sistema operativo
+.DS_Store
+Thumbs.db
