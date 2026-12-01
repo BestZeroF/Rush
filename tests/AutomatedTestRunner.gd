@@ -135,7 +135,9 @@ func _run_all_tests() -> void:
 	await _test_phase9_controls_overlay_and_multi_route_finishes()
 
 	_cleanup_isolated_test_environment()
-	await get_tree().create_timer(0.05).timeout
+	await get_tree().create_timer(0.25).timeout
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 	print("======================================================")
 	print("Resultado: %d PASS / %d FAIL" % [_passed_count, _failed_count])
@@ -3345,6 +3347,6 @@ func _cleanup_isolated_test_environment() -> void:
 			dir.list_dir_end()
 		DirAccess.remove_absolute(abs_dir)
 	SaveManager.set_custom_save_path_for_tests("")
-	AudioManager.stop_all_audio()
+	AudioManager.stop_all_audio(true)
 	AudioManager.sync_volumes_from_save()
 	AudioManager.reset_impact_muffle()

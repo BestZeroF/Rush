@@ -62,28 +62,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	stop_level_audio()
-	if _menu_music_player != null:
-		_menu_music_player.stop()
-		_menu_music_player.stream = null
-	if _music_player != null:
-		_music_player.stop()
-		_music_player.stream = null
-	if _ambient_bed_player != null:
-		_ambient_bed_player.stop()
-		_ambient_bed_player.stream = null
-	if _wind_loop_player != null:
-		_wind_loop_player.stop()
-		_wind_loop_player.stream = null
-	for p: AudioStreamPlayer in _sfx_pool:
-		if is_instance_valid(p):
-			p.stop()
-			p.stream = null
-	if _sync_stream != null:
-		for idx: int in range(_sync_stream.stream_count):
-			_sync_stream.set_sync_stream(idx, null)
-	_sfx_cache.clear()
-	_music_cache.clear()
+	_disconnect_signal_bus()
+	stop_all_audio(true)
+	_sync_stream = null
 
 
 func _setup_music_player() -> void:
@@ -144,6 +125,21 @@ func _connect_signal_bus() -> void:
 		SignalBus.level_completed.connect(_on_level_completed)
 	if not SignalBus.combo_changed.is_connected(_on_combo_changed):
 		SignalBus.combo_changed.connect(_on_combo_changed)
+
+
+func _disconnect_signal_bus() -> void:
+	if SignalBus.momentum_changed.is_connected(_on_momentum_changed):
+		SignalBus.momentum_changed.disconnect(_on_momentum_changed)
+	if SignalBus.player_died.is_connected(_on_player_died):
+		SignalBus.player_died.disconnect(_on_player_died)
+	if SignalBus.glass_shattered.is_connected(_on_glass_shattered):
+		SignalBus.glass_shattered.disconnect(_on_glass_shattered)
+	if SignalBus.checkpoint_reached.is_connected(_on_checkpoint_reached):
+		SignalBus.checkpoint_reached.disconnect(_on_checkpoint_reached)
+	if SignalBus.level_completed.is_connected(_on_level_completed):
+		SignalBus.level_completed.disconnect(_on_level_completed)
+	if SignalBus.combo_changed.is_connected(_on_combo_changed):
+		SignalBus.combo_changed.disconnect(_on_combo_changed)
 
 
 func _process(delta: float) -> void:
@@ -324,13 +320,14 @@ func stop_level_audio() -> void:
 		_current_music_key = ""
 
 
-func stop_all_audio() -> void:
+func stop_all_audio(release_caches: bool = false) -> void:
 	stop_level_audio()
 	if _menu_music_player != null:
 		_menu_music_player.stop()
 		_menu_music_player.stream = null
 	if _music_player != null:
 		_music_player.stop()
+		_music_player.stream = null
 	if _ambient_bed_player != null:
 		_ambient_bed_player.stop()
 		_ambient_bed_player.stream = null
@@ -341,6 +338,12 @@ func stop_all_audio() -> void:
 		if is_instance_valid(p):
 			p.stop()
 			p.stream = null
+	if release_caches:
+		if _sync_stream != null:
+			for idx: int in range(_sync_stream.stream_count):
+				_sync_stream.set_sync_stream(idx, null)
+		_sfx_cache.clear()
+		_music_cache.clear()
 	_current_music_key = ""
 
 
