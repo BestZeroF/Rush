@@ -10,6 +10,8 @@ const KEY_MEJORES_MARCAS: String = "mejores_marcas"
 const KEY_FANTASMAS: String = "fantasmas"
 const KEY_CONTROLES_USUARIO: String = "controles_usuario"
 const KEY_ACCESIBILIDAD: String = "accesibilidad"
+const KEY_CONTROLS_SCHEMA_VERSION: String = "controls_schema_version"
+const CONTROLS_SCHEMA_VERSION: int = 2
 
 const OFFICIAL_ACTIONS: Array[StringName] = [
 	&"move_left",
@@ -115,6 +117,7 @@ func _create_default_data() -> Dictionary:
 
 func _capture_default_controls() -> void:
 	_default_controls.clear()
+	_default_controls[KEY_CONTROLS_SCHEMA_VERSION] = CONTROLS_SCHEMA_VERSION
 	for action_name: StringName in OFFICIAL_ACTIONS:
 		if not InputMap.has_action(action_name):
 			continue
@@ -134,7 +137,9 @@ func _apply_default_controls_to_input_map() -> void:
 
 
 func _serialize_current_controls() -> Dictionary:
-	var result: Dictionary = {}
+	var result: Dictionary = {
+		KEY_CONTROLS_SCHEMA_VERSION: CONTROLS_SCHEMA_VERSION,
+	}
 	for action_name: StringName in OFFICIAL_ACTIONS:
 		if not InputMap.has_action(action_name):
 			continue
@@ -167,12 +172,78 @@ func load_data() -> bool:
 	var parsed: Dictionary = parsed_var as Dictionary
 	_merge_loaded_data(parsed)
 
+	var migrated: bool = false
 	var loaded_controls_var: Variant = _data.get(KEY_CONTROLES_USUARIO, {})
 	if loaded_controls_var is Dictionary:
-		apply_control_bindings(loaded_controls_var as Dictionary)
+		var controls_dict: Dictionary = loaded_controls_var as Dictionary
+		migrated = _migrate_legacy_controls(controls_dict)
+		apply_control_bindings(controls_dict)
 
 	_ensure_pause_escape_in_input_map()
+	if migrated:
+		save_data()
 	return true
+
+
+func _migrate_legacy_controls(controls_dict: Dictionary) -> bool:
+	var schema_ver: int = int(controls_dict.get(KEY_CONTROLS_SCHEMA_VERSION, 1))
+	if schema_ver >= CONTROLS_SCHEMA_VERSION:
+		return false
+
+	var changed: bool = false
+	var shift_code: int = int(KEY_SHIFT)
+	var ctrl_code: int = int(KEY_CTRL)
+
+	var slide_var: Variant = controls_dict.get("slide_roll", [])
+	var slide_had_shift: bool = false
+	if slide_var is Array:
+		var slide_list: Array = slide_var as Array
+		var cleaned_slide: Array = []
+		var has_ctrl: bool = false
+		for item: Variant in slide_list:
+			if item is Dictionary:
+				var d: Dictionary = item as Dictionary
+				var kc: int = int(d.get("keycode", 0))
+				var pkc: int = int(d.get("physical_keycode", 0))
+				if str(d.get("type", "")) == "key" and (kc == shift_code or pkc == shift_code):
+					slide_had_shift = true
+					continue
+				if str(d.get("type", "")) == "key" and (kc == ctrl_code or pkc == ctrl_code):
+					has_ctrl = true
+			cleaned_slide.append(item)
+		if slide_had_shift:
+			if not has_ctrl:
+				cleaned_slide.push_front({
+					"type": "key",
+					"keycode": ctrl_code,
+					"physical_keycode": 0,
+				})
+			controls_dict["slide_roll"] = cleaned_slide
+			changed = true
+
+	if slide_had_shift:
+		var dash_var: Variant = controls_dict.get("air_dash", [])
+		var dash_list: Array = (dash_var as Array).duplicate(true) if (dash_var is Array) else []
+		var dash_has_shift: bool = false
+		for item: Variant in dash_list:
+			if item is Dictionary:
+				var d: Dictionary = item as Dictionary
+				var kc: int = int(d.get("keycode", 0))
+				var pkc: int = int(d.get("physical_keycode", 0))
+				if str(d.get("type", "")) == "key" and (kc == shift_code or pkc == shift_code):
+					dash_has_shift = true
+					break
+		if not dash_has_shift:
+			dash_list.push_front({
+				"type": "key",
+				"keycode": shift_code,
+				"physical_keycode": 0,
+			})
+			controls_dict["air_dash"] = dash_list
+			changed = true
+
+	controls_dict[KEY_CONTROLS_SCHEMA_VERSION] = CONTROLS_SCHEMA_VERSION
+	return changed or schema_ver < CONTROLS_SCHEMA_VERSION
 
 
 func _merge_loaded_data(parsed: Dictionary) -> void:

@@ -9,10 +9,12 @@ var wall_normal_x: float = -1.0
 var is_wet: bool = false
 var max_duration: float = 1.10
 var _require_wall_contact: bool = false
+var _entry_speed_x: float = 0.0
 
 
 func enter(payload: Dictionary = {}) -> void:
 	super.enter(payload)
+	player.restore_pre_impact_speed_if_in_grace()
 	player.set_standing_hitbox()
 	wall_side = int(payload.get("wall_side", player.facing_dir))
 	if wall_side == 0:
@@ -21,6 +23,11 @@ func enter(payload: Dictionary = {}) -> void:
 	is_wet = bool(payload.get("is_wet", false))
 	max_duration = player.params.wall_run_wet_time if is_wet else player.params.wall_run_dry_time
 	_require_wall_contact = bool(payload.get("require_wall_contact", false))
+	_entry_speed_x = clampf(
+		maxf(absf(player.velocity.x), absf(player.pre_move_speed_x)),
+		player.params.speed_base,
+		player.params.speed_rush
+	)
 
 	player.air_dash_charges = 1
 	player.velocity.y = minf(player.velocity.y, -110.0)
@@ -40,7 +47,11 @@ func physics_update(delta: float) -> void:
 		player.add_momentum(10.0)
 		state_machine.transition_to(
 			StateMachine.STATE_JUMP,
-			{"wall_jump": true, "wall_normal_x": wall_normal_x}
+			{
+				"wall_jump": true,
+				"wall_normal_x": wall_normal_x,
+				"wall_entry_speed": _entry_speed_x,
+			}
 		)
 		return
 

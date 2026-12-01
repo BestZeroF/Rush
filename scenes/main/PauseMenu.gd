@@ -6,6 +6,7 @@ extends CanvasLayer
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main/MainMenu.tscn"
 const LEVEL_SELECT_SCENE_PATH: String = "res://scenes/main/LevelSelect.tscn"
+const CONTROLS_OVERLAY_SCENE_PATH: String = "res://scenes/main/ControlsOverlay.tscn"
 
 var _is_open: bool = false
 var _results_screen_active: bool = false
@@ -16,10 +17,12 @@ var _options_box: VBoxContainer = null
 
 var _btn_resume: Button = null
 var _btn_quick_restart: Button = null
+var _btn_controls: Button = null
 var _btn_options: Button = null
 var _btn_level_select: Button = null
 var _btn_main_menu: Button = null
 var _btn_options_back: Button = null
+var _controls_overlay: ControlsOverlay = null
 
 var _shake_toggle: CheckButton = null
 var _volume_sliders: Dictionary = {}
@@ -60,6 +63,8 @@ func _disconnect_signals() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _results_screen_active:
 		return
+	if _controls_overlay != null and _controls_overlay.is_open():
+		return
 
 	if event.is_action_pressed(&"pause"):
 		toggle_pause()
@@ -81,8 +86,8 @@ func _build_ui() -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	panel.name = "PausePanel"
-	panel.position = Vector2(390.0, 120.0)
-	panel.size = Vector2(500.0, 480.0)
+	panel.position = Vector2(390.0, 96.0)
+	panel.size = Vector2(500.0, 528.0)
 	panel.add_theme_stylebox_override(
 		"panel",
 		UIKit.make_panel_style(UIKit.COLOR_SURFACE, UIKit.COLOR_CYAN, 2, 8, 28, 24)
@@ -111,15 +116,23 @@ func _build_ui() -> void:
 	_btn_quick_restart = Button.new()
 	_btn_quick_restart.name = "QuickRestartButton"
 	_btn_quick_restart.text = "REINICIO RÁPIDO (R)"
-	_btn_quick_restart.custom_minimum_size = Vector2(0.0, 44.0)
+	_btn_quick_restart.custom_minimum_size = Vector2(0.0, 42.0)
 	UIKit.style_button(_btn_quick_restart, UIKit.COLOR_AMBER, false)
 	_btn_quick_restart.pressed.connect(_on_quick_restart_pressed)
 	_main_buttons_box.add_child(_btn_quick_restart)
 
+	_btn_controls = Button.new()
+	_btn_controls.name = "PauseControlsButton"
+	_btn_controls.text = "CONTROLES"
+	_btn_controls.custom_minimum_size = Vector2(0.0, 42.0)
+	UIKit.style_button(_btn_controls, UIKit.COLOR_CYAN, false)
+	_btn_controls.pressed.connect(open_controls_overlay)
+	_main_buttons_box.add_child(_btn_controls)
+
 	_btn_options = Button.new()
 	_btn_options.name = "PauseOptionsButton"
 	_btn_options.text = "OPCIONES"
-	_btn_options.custom_minimum_size = Vector2(0.0, 44.0)
+	_btn_options.custom_minimum_size = Vector2(0.0, 42.0)
 	UIKit.style_button(_btn_options, UIKit.COLOR_GLASS_BLUE, false)
 	_btn_options.pressed.connect(_open_compact_options)
 	_main_buttons_box.add_child(_btn_options)
@@ -186,9 +199,16 @@ func _build_ui() -> void:
 	_btn_options_back.pressed.connect(_close_compact_options)
 	_options_box.add_child(_btn_options_back)
 
+	var controls_packed: PackedScene = ResourceLoader.load(CONTROLS_OVERLAY_SCENE_PATH) as PackedScene
+	if controls_packed != null:
+		_controls_overlay = controls_packed.instantiate() as ControlsOverlay
+		if _controls_overlay != null:
+			add_child(_controls_overlay)
+			_controls_overlay.overlay_closed.connect(_on_controls_overlay_closed)
+
 
 func _wire_focus() -> void:
-	var btns: Array[Button] = [_btn_resume, _btn_quick_restart, _btn_options, _btn_level_select, _btn_main_menu]
+	var btns: Array[Button] = [_btn_resume, _btn_quick_restart, _btn_controls, _btn_options, _btn_level_select, _btn_main_menu]
 	for idx: int in range(btns.size()):
 		var prev_b: Button = btns[(idx - 1 + btns.size()) % btns.size()]
 		var next_b: Button = btns[(idx + 1) % btns.size()]
@@ -223,12 +243,28 @@ func open_pause() -> void:
 
 
 func close_pause() -> void:
+	if _controls_overlay != null and _controls_overlay.is_open():
+		_controls_overlay.close_overlay()
 	if not _is_open:
 		return
 	_is_open = false
 	if _backdrop != null:
 		_backdrop.visible = false
 	get_tree().paused = false
+
+
+func open_controls_overlay() -> void:
+	if _controls_overlay != null:
+		_controls_overlay.open_overlay(false)
+
+
+func get_controls_overlay() -> ControlsOverlay:
+	return _controls_overlay
+
+
+func _on_controls_overlay_closed() -> void:
+	if _is_open and _btn_controls != null:
+		_btn_controls.grab_focus()
 
 
 func toggle_pause() -> void:
@@ -244,6 +280,8 @@ func is_pause_open() -> bool:
 
 func set_results_screen_active(active: bool) -> void:
 	_results_screen_active = active
+	if active and _controls_overlay != null and _controls_overlay.is_open():
+		_controls_overlay.close_overlay()
 	if active and _is_open:
 		_is_open = false
 		if _backdrop != null:

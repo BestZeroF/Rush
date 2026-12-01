@@ -31,16 +31,24 @@ func enter(payload: Dictionary = {}) -> void:
 		player.add_momentum(player.params.roll_boost)
 		SignalBus.camera_shake_requested.emit(2.5, 0.10)
 
-	var roll_speed: float = maxf(absf(player.velocity.x), player.get_current_max_speed() * 1.02)
-	player.velocity.x = float(player.facing_dir) * roll_speed
+	var pre_land_speed_x: float = absf(float(payload.get("pre_land_speed_x", player.velocity.x)))
+	var roll_speed: float = maxf(
+		maxf(absf(player.velocity.x), pre_land_speed_x),
+		maxf(player.get_current_max_speed() * 1.02, player.params.speed_base)
+	)
+	player.velocity.x = float(player.facing_dir) * minf(roll_speed, player.params.speed_rush * 1.08)
 	player.reset_fall_tracking()
 
 
 func physics_update(delta: float) -> void:
 	super.physics_update(delta)
 
+	var pre_roll_vx: float = player.velocity.x
 	player.velocity.y = minf(player.velocity.y + player.params.gravity_fall * delta, 600.0)
+	player.apply_corner_correction()
 	player.move_and_slide()
+	if player.is_on_floor():
+		player.preserve_landing_horizontal_speed(pre_roll_vx)
 
 	if not player.is_on_floor():
 		player.begin_fall_tracking()

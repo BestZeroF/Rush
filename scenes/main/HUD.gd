@@ -10,6 +10,8 @@ const COLOR_DELTA_AHEAD: Color = Color("#00E676")
 const COLOR_DELTA_BEHIND: Color = Color("#FF3D3D")
 const MOMENTUM_BAR_WIDTH: float = 260.0
 const PROGRESS_BAR_WIDTH: float = 240.0
+const HARD_LANDING_ALERT_TEXT: String = "¡IMPACTO FUERTE! USA CTRL/S PARA RODAR"
+const HARD_LANDING_ALERT_SEC: float = 2.2
 
 var _level_id: String = ""
 var _reference_time_sec: float = 58.0
@@ -22,6 +24,9 @@ var _combo_mult: int = 1
 var _last_trick: String = ""
 var _progress_ratio: float = 0.0
 var _trick_fade_timer: float = 0.0
+var _combo_pulse_timer: float = 0.0
+var _alert_text: String = ""
+var _alert_timer: float = 0.0
 
 var _timer_label: Label = null
 var _delta_label: Label = null
@@ -36,6 +41,9 @@ var _trick_label: Label = null
 
 var _progress_fill: ColorRect = null
 var _progress_pct_label: Label = null
+var _controls_hint_label: Label = null
+var _alert_panel: PanelContainer = null
+var _alert_label: Label = null
 
 
 func _ready() -> void:
@@ -74,11 +82,17 @@ func _disconnect_signals() -> void:
 		SignalBus.level_quick_restarted.disconnect(_on_level_reset)
 	if SignalBus.level_started.is_connected(_on_level_reset):
 		SignalBus.level_started.disconnect(_on_level_reset)
+	if _player_ref != null and is_instance_valid(_player_ref) and _player_ref.hard_landing_triggered.is_connected(_on_player_hard_landing):
+		_player_ref.hard_landing_triggered.disconnect(_on_player_hard_landing)
 
 
 func configure_for_level(level_id: String, player_ref: PlayerController = null) -> void:
+	if _player_ref != null and is_instance_valid(_player_ref) and _player_ref.hard_landing_triggered.is_connected(_on_player_hard_landing):
+		_player_ref.hard_landing_triggered.disconnect(_on_player_hard_landing)
 	_level_id = level_id
 	_player_ref = player_ref
+	if _player_ref != null and is_instance_valid(_player_ref) and not _player_ref.hard_landing_triggered.is_connected(_on_player_hard_landing):
+		_player_ref.hard_landing_triggered.connect(_on_player_hard_landing)
 	_reload_reference_time()
 	_refresh_visuals()
 
@@ -263,12 +277,50 @@ func _build_ui() -> void:
 	_trick_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom_row.add_child(_trick_label)
 
+	# 4. Esquina inferior derecha: indicador discreto [F1] Controles
+	var hint_panel: PanelContainer = PanelContainer.new()
+	hint_panel.name = "ControlsHintPanel"
+	hint_panel.position = Vector2(1280.0 - 178.0, 720.0 - 44.0)
+	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_panel.add_theme_stylebox_override(
+		"panel",
+		UIKit.make_panel_style(Color(UIKit.COLOR_BG_DARK.r, UIKit.COLOR_BG_DARK.g, UIKit.COLOR_BG_DARK.b, 0.72), Color("#334155"), 1, 5, 12, 5)
+	)
+	root.add_child(hint_panel)
+
+	_controls_hint_label = UIKit.create_label("[F1] Controles", 12, UIKit.COLOR_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	_controls_hint_label.name = "ControlsHintLabel"
+	hint_panel.add_child(_controls_hint_label)
+
+	# 5. Aviso breve superior-central para aterrizaje duro (> 320 px sin Roll)
+	_alert_panel = PanelContainer.new()
+	_alert_panel.name = "HardLandingAlertPanel"
+	_alert_panel.position = Vector2(360.0, 26.0)
+	_alert_panel.size = Vector2(560.0, 40.0)
+	_alert_panel.visible = false
+	_alert_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alert_panel.add_theme_stylebox_override(
+		"panel",
+		UIKit.make_panel_style(Color(0.16, 0.06, 0.08, 0.90), UIKit.COLOR_AMBER, 2, 6, 16, 7)
+	)
+	root.add_child(_alert_panel)
+
+	_alert_label = UIKit.create_label("", 15, UIKit.COLOR_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_alert_label.name = "HardLandingAlertLabel"
+	_alert_panel.add_child(_alert_label)
+
 
 func _process(delta: float) -> void:
 	if _trick_fade_timer > 0.0:
 		_trick_fade_timer = maxf(_trick_fade_timer - delta, 0.0)
 		if _trick_fade_timer <= 0.0:
 			_last_trick = ""
+	if _combo_pulse_timer > 0.0:
+		_combo_pulse_timer = maxf(_combo_pulse_timer - delta, 0.0)
+	if _alert_timer > 0.0:
+		_alert_timer = maxf(_alert_timer - delta, 0.0)
+		if _alert_timer <= 0.0:
+			_alert_text = ""
 	_refresh_visuals()
 
 
@@ -315,8 +367,20 @@ func _refresh_visuals() -> void:
 
 	if _combo_label != null:
 		_combo_label.text = "x%d" % maxi(_combo_mult, 1)
+		var combo_col: Color = UIKit.COLOR_CYAN if (_combo_pulse_timer > 0.0 or _combo_mult >= 4) else UIKit.COLOR_AMBER
+		_combo_label.add_theme_color_override("font_color", combo_col)
 	if _trick_label != null:
 		_trick_label.text = _last_trick
+		var trick_col: Color = UIKit.COLOR_CYAN if _combo_pulse_timer > 0.0 else UIKit.COLOR_AMBER
+		_trick_label.add_theme_color_override("font_color", trick_col)
+
+	if _alert_panel != null and _alert_label != null:
+		var has_alert: bool = not _alert_text.is_empty() and _alert_timer > 0.0
+		_alert_panel.visible = has_alert
+		if has_alert:
+			_alert_label.text = _alert_text
+			var fade_alpha: float = clampf(_alert_timer / 0.45, 0.0, 1.0)
+			_alert_panel.modulate = Color(1.0, 1.0, 1.0, fade_alpha)
 
 	if _progress_fill != null:
 		_progress_fill.size.x = PROGRESS_BAR_WIDTH * clampf(_progress_ratio, 0.0, 1.0)
@@ -330,10 +394,39 @@ func _on_momentum_changed(momentum_pct: float, tier: int) -> void:
 	_refresh_visuals()
 
 
+func _format_trick_display_name(trick_name: String) -> String:
+	match trick_name:
+		"front_flip":
+			return "MORTAL FRONTAL"
+		"back_flip":
+			return "MORTAL TRASERO"
+		"cork_twist":
+			return "SACACORCHOS"
+		"superman_grab":
+			return "SUPERMAN"
+		"side_webster":
+			return "WEBSTER"
+		"aerial_star":
+			return "ESTRELLA 360°"
+		_:
+			return trick_name.replace("_", " ").to_upper()
+
+
 func _on_combo_changed(multiplier: int, trick_name: String) -> void:
 	_combo_mult = multiplier
-	_last_trick = trick_name.replace("_", " ").to_upper()
-	_trick_fade_timer = 1.8
+	_last_trick = _format_trick_display_name(trick_name)
+	_trick_fade_timer = 1.9
+	_combo_pulse_timer = 0.45
+	_refresh_visuals()
+
+
+func _on_player_hard_landing(_fall_height_px: float) -> void:
+	show_hard_landing_alert()
+
+
+func show_hard_landing_alert() -> void:
+	_alert_text = HARD_LANDING_ALERT_TEXT
+	_alert_timer = HARD_LANDING_ALERT_SEC
 	_refresh_visuals()
 
 
@@ -348,6 +441,9 @@ func _on_level_reset(_level: String) -> void:
 	_combo_mult = 1
 	_last_trick = ""
 	_trick_fade_timer = 0.0
+	_combo_pulse_timer = 0.0
+	_alert_text = ""
+	_alert_timer = 0.0
 	_progress_ratio = 0.0
 	_reload_reference_time()
 	_refresh_visuals()
@@ -375,3 +471,11 @@ func get_combo_text() -> String:
 
 func get_trick_text() -> String:
 	return _trick_label.text if _trick_label != null else ""
+
+
+func get_controls_hint_text() -> String:
+	return _controls_hint_label.text if _controls_hint_label != null else ""
+
+
+func get_alert_text() -> String:
+	return _alert_text

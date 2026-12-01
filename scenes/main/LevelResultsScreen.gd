@@ -12,12 +12,14 @@ var _last_summary: Dictionary = {}
 var _pending_style_grade: String = "C"
 var _pending_max_combo: int = 1
 var _pending_ghost_saved: bool = false
+var _pending_finish_route: String = FinishBeacon.ROUTE_MID
 
 var _backdrop: ColorRect = null
 var _level_name_label: Label = null
 var _time_label: Label = null
 var _medal_label: Label = null
 var _style_label: Label = null
+var _route_label: Label = null
 var _stats_label: Label = null
 var _record_banner: Label = null
 
@@ -112,6 +114,10 @@ func _build_ui() -> void:
 	style_box.add_child(_style_label)
 	badges_row.add_child(style_box)
 
+	_route_label = UIKit.create_label("Ruta final: Ruta media", 16, UIKit.COLOR_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_route_label.name = "ResultsFinishRouteLabel"
+	vbox.add_child(_route_label)
+
 	_stats_label = UIKit.create_label("Muertes: 0  ·  Combo máximo: x1", 17, UIKit.COLOR_WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_stats_label.name = "ResultsStatsLabel"
 	vbox.add_child(_stats_label)
@@ -163,10 +169,16 @@ func _wire_focus() -> void:
 	_btn_main_menu.focus_neighbor_left = _btn_level_select.get_path()
 
 
-func prepare_run_metrics(style_grade: String, max_combo: int, ghost_saved: bool) -> void:
+func prepare_run_metrics(
+	style_grade: String,
+	max_combo: int,
+	ghost_saved: bool,
+	finish_route: String = FinishBeacon.ROUTE_MID
+) -> void:
 	_pending_style_grade = style_grade
 	_pending_max_combo = maxi(max_combo, 1)
 	_pending_ghost_saved = ghost_saved
+	_pending_finish_route = finish_route if not finish_route.is_empty() else FinishBeacon.ROUTE_MID
 
 
 func update_ghost_saved_flag(ghost_saved: bool) -> void:
@@ -188,6 +200,8 @@ func show_results(summary: Dictionary) -> void:
 		enriched["max_combo"] = _pending_max_combo
 	if not enriched.has("ghost_saved"):
 		enriched["ghost_saved"] = _pending_ghost_saved
+	if not enriched.has("finish_route") or str(enriched.get("finish_route", "")).is_empty():
+		enriched["finish_route"] = _pending_finish_route
 
 	_last_summary = enriched
 	_is_visible = true
@@ -210,6 +224,16 @@ func show_results(summary: Dictionary) -> void:
 	if _style_label != null:
 		_style_label.text = style_grade
 		_style_label.add_theme_color_override("font_color", _get_style_color(style_grade))
+
+	var finish_route: String = str(enriched.get("finish_route", FinishBeacon.ROUTE_MID))
+	if _route_label != null:
+		_route_label.text = "Ruta final: %s" % finish_route
+		var route_col: Color = UIKit.COLOR_CYAN
+		if finish_route == FinishBeacon.ROUTE_LOW:
+			route_col = UIKit.COLOR_AMBER
+		elif finish_route == FinishBeacon.ROUTE_MID:
+			route_col = UIKit.COLOR_WHITE
+		_route_label.add_theme_color_override("font_color", route_col)
 
 	var deaths: int = int(enriched.get("deaths", 0))
 	var max_combo: int = int(enriched.get("max_combo", 1))
@@ -275,6 +299,10 @@ func is_results_visible() -> bool:
 
 func get_last_summary() -> Dictionary:
 	return _last_summary.duplicate(true)
+
+
+func get_finish_route_text() -> String:
+	return _route_label.text if _route_label != null else ""
 
 
 func _on_retry_pressed() -> void:

@@ -3,7 +3,7 @@ extends ResettableObstacle
 
 ## Andamio colapsable reutilizable (Nivel 1: 0.80 s, Nivel 3: 0.55 s).
 ## Ciclo exacto a 60 Hz: pisada -> aviso visual rojo/naranja pulsante cuando faltan <= 0.50 s ->
-## colapso a collapse_delay_sec -> respawn automático tras respawn_delay_sec (3.0 s) o inmediato en reset().
+## colapso a collapse_delay_sec con astillas/polvo CPUParticles2D -> respawn tras respawn_delay_sec (3.0 s) o inmediato en reset().
 
 enum ScaffoldPhase {
 	INTACT,
@@ -14,7 +14,9 @@ enum ScaffoldPhase {
 const TIME_EPSILON: float = 0.0001
 const MIN_THICKNESS_PX: float = 24.0
 const COLOR_TIMBER: Color = Color("#7A4D2B")
+const COLOR_TIMBER_ALT: Color = Color("#633D21")
 const COLOR_BRACE: Color = Color("#374151")
+const COLOR_BOLT: Color = Color("#94A3B8")
 const COLOR_TRIM_IDLE: Color = Color("#FFB300")
 const COLOR_WARN_RED: Color = Color("#FF3D3D")
 const COLOR_WARN_ORANGE: Color = Color("#FF6D00")
@@ -36,6 +38,7 @@ var _step_detector: Area2D = null
 var _visual_root: Node2D = null
 var _deck_poly: Polygon2D = null
 var _trim_line: Line2D = null
+var _debris_particles: CPUParticles2D = null
 
 
 func _ready() -> void:
@@ -90,20 +93,42 @@ func _build_visual() -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
-	# Estructura inferior metálica de andamio
+	# Postes verticales y crucetas metálicas en X bajo el andamio
 	var truss: Line2D = Line2D.new()
 	truss.name = "ScaffoldTruss"
-	truss.width = 3.0
+	truss.width = 3.2
 	truss.default_color = COLOR_BRACE
 	truss.points = PackedVector2Array([
 		Vector2(-half_w + 8.0, h),
-		Vector2(-half_w + 8.0, h + 26.0),
+		Vector2(-half_w + 8.0, h + 30.0),
 		Vector2(0.0, h),
-		Vector2(half_w - 8.0, h + 26.0),
+		Vector2(half_w - 8.0, h + 30.0),
 		Vector2(half_w - 8.0, h),
 	])
 	_visual_root.add_child(truss)
 
+	var cross_brace_a: Line2D = Line2D.new()
+	cross_brace_a.name = "CrossBraceA"
+	cross_brace_a.width = 2.2
+	cross_brace_a.default_color = Color("#4B5563")
+	cross_brace_a.points = PackedVector2Array([
+		Vector2(-half_w + 8.0, h),
+		Vector2(0.0, h + 30.0),
+		Vector2(half_w - 8.0, h),
+	])
+	_visual_root.add_child(cross_brace_a)
+
+	var lower_bar: Line2D = Line2D.new()
+	lower_bar.name = "LowerSupportBar"
+	lower_bar.width = 2.6
+	lower_bar.default_color = COLOR_BRACE
+	lower_bar.points = PackedVector2Array([
+		Vector2(-half_w + 8.0, h + 28.0),
+		Vector2(half_w - 8.0, h + 28.0),
+	])
+	_visual_root.add_child(lower_bar)
+
+	# Tablero base de madera
 	_deck_poly = Polygon2D.new()
 	_deck_poly.name = "TimberDeck"
 	_deck_poly.color = COLOR_TIMBER
@@ -115,6 +140,50 @@ func _build_visual() -> void:
 	])
 	_visual_root.add_child(_deck_poly)
 
+	# Tablones diferenciados con juntas y vetas alternas
+	var plank_count: int = maxi(int(floor(_effective_size.x / 48.0)), 3)
+	var plank_w: float = _effective_size.x / float(plank_count)
+	for p_idx: int in range(plank_count):
+		var px: float = -half_w + float(p_idx) * plank_w
+		if p_idx % 2 == 1:
+			var alt_plank: Polygon2D = Polygon2D.new()
+			alt_plank.color = COLOR_TIMBER_ALT
+			alt_plank.polygon = PackedVector2Array([
+				Vector2(px, 4.0),
+				Vector2(px + plank_w, 4.0),
+				Vector2(px + plank_w, h - 2.0),
+				Vector2(px, h - 2.0),
+			])
+			_visual_root.add_child(alt_plank)
+		if p_idx > 0:
+			var seam: Line2D = Line2D.new()
+			seam.width = 1.6
+			seam.default_color = Color("#2C1A0E", 0.85)
+			seam.points = PackedVector2Array([Vector2(px, 2.0), Vector2(px, h)])
+			_visual_root.add_child(seam)
+
+	# Cheurones industriales de advertencia en extremos
+	for side_dir: float in [-1.0, 1.0]:
+		var cx: float = side_dir * (half_w - 14.0)
+		var chevron: Line2D = Line2D.new()
+		chevron.width = 3.0
+		chevron.default_color = Color("#11161F", 0.78)
+		chevron.points = PackedVector2Array([
+			Vector2(cx - 5.0, h - 3.0),
+			Vector2(cx + 3.0, 6.0),
+		])
+		_visual_root.add_child(chevron)
+
+		var bolt: Polygon2D = Polygon2D.new()
+		bolt.color = COLOR_BOLT
+		bolt.polygon = PackedVector2Array([
+			Vector2(cx - 2.0, h - 7.0),
+			Vector2(cx + 2.0, h - 7.0),
+			Vector2(cx + 2.0, h - 3.0),
+			Vector2(cx - 2.0, h - 3.0),
+		])
+		_visual_root.add_child(bolt)
+
 	_trim_line = Line2D.new()
 	_trim_line.name = "StatusTrim"
 	_trim_line.width = 4.0
@@ -124,6 +193,27 @@ func _build_visual() -> void:
 		Vector2(half_w, 2.0),
 	])
 	_visual_root.add_child(_trim_line)
+
+	# Astillas y polvo al colapsar (CPUParticles2D compatible con gl_compatibility)
+	_debris_particles = CPUParticles2D.new()
+	_debris_particles.name = "CollapseDebrisParticles"
+	_debris_particles.position = Vector2(0.0, h * 0.5)
+	_debris_particles.amount = 20
+	_debris_particles.lifetime = 0.55
+	_debris_particles.one_shot = true
+	_debris_particles.explosiveness = 0.88
+	_debris_particles.emitting = false
+	_debris_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_debris_particles.emission_rect_extents = Vector2(half_w * 0.85, h * 0.35)
+	_debris_particles.direction = Vector2(0.0, -0.35)
+	_debris_particles.spread = 85.0
+	_debris_particles.gravity = Vector2(0.0, 920.0)
+	_debris_particles.initial_velocity_min = 60.0
+	_debris_particles.initial_velocity_max = 175.0
+	_debris_particles.scale_amount_min = 3.0
+	_debris_particles.scale_amount_max = 6.5
+	_debris_particles.color = Color("#B57C4C", 0.90)
+	add_child(_debris_particles)
 
 
 func _on_step_body_entered(body: Node2D) -> void:
@@ -145,7 +235,9 @@ func _physics_process(delta: float) -> void:
 		var remaining: float = collapse_delay_sec - _phase_timer
 
 		if remaining <= warning_lead_sec + TIME_EPSILON:
-			_is_warning = true
+			if not _is_warning:
+				_is_warning = true
+				AudioManager.play_sfx("scaffold_creak", 0.04)
 			var pulse: float = 0.5 + 0.5 * sin(_phase_timer * 34.0)
 			var warn_color: Color = COLOR_WARN_RED.lerp(COLOR_WARN_ORANGE, pulse)
 			if _trim_line != null:
@@ -180,6 +272,9 @@ func _collapse_now() -> void:
 	_fall_velocity_y = 120.0
 	if _collider != null:
 		_collider.disabled = true
+	if _debris_particles != null:
+		_debris_particles.restart()
+		_debris_particles.emitting = true
 
 
 func reset() -> void:
@@ -197,6 +292,8 @@ func reset() -> void:
 		_deck_poly.color = COLOR_TIMBER
 	if _trim_line != null:
 		_trim_line.default_color = COLOR_TRIM_IDLE
+	if _debris_particles != null:
+		_debris_particles.emitting = false
 
 
 func is_warning_active() -> bool:

@@ -2,11 +2,10 @@ class_name Level01DawnRooftops
 extends LevelBase
 
 ## Nivel 1: azoteas del alba (128 BPM · 95 / 75 / 58 / 48 s · ~34 140 px).
-## 4 capas Parallax2D en paleta amanecer industrial y 4 tramos jugables calibrados a MovementParams:
-## - Tramo 1 (0-25 %): Despertar del ritmo (3 HVAC, conducto 38 px ámbar, balcón de recuperación).
-## - Tramo 2 (25-50 %): Descenso en lámina (2 techos inclinados ~19°, ruta dual cartel Trick / cornisa Roll > 360 px).
-## - Tramo 3 (50-75 %): Calderas y andamios (vapor CPUParticles2D no letal + 6 andamios 0.80 s).
-## - Tramo 4 (75-100 %): Sprint hacia la estación (4 tinacos, pasarela 38 px, salto 9 m = 576 px al tren elevado).
+## Rediseño arquitectónico Fase 5: cero plataformas flotantes (edificios aterrizados hasta kill_y,
+## pasarelas con cerchas/pilares, balcones con ménsulas, carteles con armazón),
+## verticalidad en 3 rutas, bóvedas de 3 tamaños (small/medium/large), Zipline, UpdraftFan, SteamVent
+## y deslizamiento final acelerado sobre pendiente descendente bajo pasarela de acero.
 
 const COLOR_SKY_LAVENDER: Color = Color("#4B476B")
 const COLOR_SKY_ORANGE: Color = Color("#E58A52")
@@ -17,6 +16,7 @@ const COLOR_RUST_METAL: Color = Color("#6B4232")
 const COLOR_SHEET_METAL: Color = Color("#505A66")
 const COLOR_DUCT_STEEL: Color = Color("#343C48")
 const COLOR_ROOF_TRIM: Color = Color("#C2B8B0")
+const COLOR_DAWN_WINDOW: Color = Color("#E59A5A", 0.36)
 
 var _world_geometry: Node2D = null
 var _pigeon_flocks: Array[PigeonFlock] = []
@@ -97,6 +97,15 @@ func _init() -> void:
 
 
 func _build_level_geometry() -> void:
+	vault_obstacles.clear()
+	scaffolds.clear()
+	checkpoints.clear()
+	swing_bars.clear()
+	ziplines.clear()
+	updraft_fans.clear()
+	steam_vents.clear()
+	_pigeon_flocks.clear()
+
 	_world_geometry = Node2D.new()
 	_world_geometry.name = "LevelGeometry"
 	add_child(_world_geometry)
@@ -116,12 +125,21 @@ func _physics_process(delta: float) -> void:
 				flock.check_player_proximity(player.global_position)
 
 
+func _style_dawn(fill_col: Color, trim_col: Color = COLOR_ROOF_TRIM) -> Dictionary:
+	return {
+		"fill": fill_col,
+		"trim": trim_col,
+		"window": COLOR_DAWN_WINDOW,
+		"pipe": Color("#2E2A33"),
+		"accent_glow": Color("#F6C77A", 0.30),
+	}
+
+
 # --- 4 capas Parallax2D en paleta amanecer industrial ---
 
 func _build_parallax_layers() -> Parallax2D:
 	parallax_layers.clear()
 
-	# Capa 1 (0.06, 0.03): cielo degradado amanecer, sol naciente y nubes bajas anaranjadas
 	var sky_layer: Parallax2D = Parallax2D.new()
 	sky_layer.name = "ParallaxLayer1_Sky"
 	sky_layer.scroll_scale = Vector2(0.06, 0.03)
@@ -138,8 +156,8 @@ func _build_parallax_layers() -> Parallax2D:
 		COLOR_SKY_GOLD,
 		320
 	)
-	sky_rect.position = Vector2(-400.0, -780.0)
-	sky_rect.size = Vector2(1800.0, 2100.0)
+	sky_rect.position = Vector2(-400.0, -900.0)
+	sky_rect.size = Vector2(1800.0, 2300.0)
 	sky_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sky_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	sky_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -159,7 +177,6 @@ func _build_parallax_layers() -> Parallax2D:
 		])
 		sky_layer.add_child(cloud)
 
-	# Capa 2 (0.18, 0.08): chimeneas fabriles y grúas portuarias lejanas
 	var far_layer: Parallax2D = Parallax2D.new()
 	far_layer.name = "ParallaxLayer2_FarIndustry"
 	far_layer.scroll_scale = Vector2(0.18, 0.08)
@@ -206,7 +223,6 @@ func _build_parallax_layers() -> Parallax2D:
 	])
 	far_layer.add_child(far_crane)
 
-	# Capa 3 (0.42, 0.18): bloques de departamentos con tendederos y antenas
 	var mid_layer: Parallax2D = Parallax2D.new()
 	mid_layer.name = "ParallaxLayer3_MidApartments"
 	mid_layer.scroll_scale = Vector2(0.42, 0.18)
@@ -242,17 +258,6 @@ func _build_parallax_layers() -> Parallax2D:
 		])
 		mid_layer.add_child(antenna)
 
-	var clothesline: Line2D = Line2D.new()
-	clothesline.width = 2.0
-	clothesline.default_color = Color("#8D6E63", 0.70)
-	clothesline.points = PackedVector2Array([
-		Vector2(380.0, 150.0),
-		Vector2(405.0, 164.0),
-		Vector2(430.0, 150.0),
-	])
-	mid_layer.add_child(clothesline)
-
-	# Capa 4 (1.0, 1.0): plano jugable de props (tuberías, carteles viejos, vapor y palomas)
 	var props_layer: Parallax2D = Parallax2D.new()
 	props_layer.name = "ParallaxLayer4_PlayableProps"
 	props_layer.scroll_scale = Vector2(1.0, 1.0)
@@ -267,157 +272,222 @@ func _build_parallax_layers() -> Parallax2D:
 # --- Tramo 1: Despertar del ritmo (0 % a 25 %, x = 0..8500) ---
 
 func _build_section_1_dawn_rhythm(props_layer: Parallax2D) -> void:
-	# Azotea 1A amplia con 3 HVAC rítmicos y conducto metálico a 38 px (obliga a Slide)
-	_add_solid_platform(_world_geometry, -200.0, 3400.0, 0.0, 520.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM)
-	_spawn_vault_obstacle(_world_geometry, Vector2(950.0, 0.0), Vector2(56.0, 44.0), "hvac")
-	_spawn_vault_obstacle(_world_geometry, Vector2(1650.0, 0.0), Vector2(56.0, 44.0), "hvac")
-	_spawn_vault_obstacle(_world_geometry, Vector2(2350.0, 0.0), Vector2(56.0, 44.0), "hvac")
+	# Edificio industrial 1A aterrizado hasta kill_y con catálogo exclusivo Nivel 1 (tiny/small/medium/large)
+	add_grounded_building(_world_geometry, Rect2(-200.0, 0.0, 3600.0, 520.0), _style_dawn(COLOR_CONCRETE_WARM))
+	_spawn_vault_obstacle(_world_geometry, Vector2(680.0, 0.0), Vector2(48.0, 26.0), "pipe_stack", "tiny")
+	_spawn_vault_obstacle(_world_geometry, Vector2(1140.0, 0.0), Vector2(44.0, 32.0), "crate", "small")
+	_spawn_vault_obstacle(_world_geometry, Vector2(1620.0, 0.0), Vector2(56.0, 44.0), "hvac", "medium")
+	_spawn_vault_obstacle(_world_geometry, Vector2(2040.0, 0.0), Vector2(60.0, 44.0), "skylight", "medium")
+	_spawn_vault_obstacle(_world_geometry, Vector2(2480.0, 0.0), Vector2(76.0, 64.0), "water_tank", "large")
 
-	# Conducto metálico elevado: 38 px libres sobre y=0 con borde ámbar industrial (#FFB300)
-	_add_overhead_duct(_world_geometry, 2850.0, 3190.0, -38.0, 74.0, COLOR_DUCT_STEEL)
+	# Conducto metálico corto anclado a la azotea (38 px libres, no mata velocidad)
+	add_anchored_structure(_world_geometry, Rect2(2860.0, -110.0, 290.0, 72.0), 0.0, "duct", {"fill": COLOR_DUCT_STEEL, "trim": UIKit.COLOR_AMBER})
 
-	# Primer hueco entre edificios (260 px) CON balcón inferior de recuperación (sin caída letal)
-	_add_solid_platform(_world_geometry, 3260.0, 3840.0, 148.0, 260.0, COLOR_BRICK_WORN, UIKit.COLOR_AMBER, 3.0)
-	_add_solid_platform(_world_geometry, 3690.0, 3840.0, 76.0, 72.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM, 3.0)
+	# Balcón de recuperación con ménsulas ancladas a la fachada entre edificio 1A y 1B
+	add_anchored_structure(_world_geometry, Rect2(3350.0, 138.0, 460.0, 30.0), 260.0, "balcony", {"fill": COLOR_BRICK_WORN, "trim": UIKit.COLOR_AMBER})
+	add_anchored_structure(_world_geometry, Rect2(3680.0, 68.0, 130.0, 28.0), 138.0, "balcony", {"fill": COLOR_CONCRETE_WARM, "trim": COLOR_ROOF_TRIM})
 
-	# Azotea 1B
-	_add_solid_platform(_world_geometry, 3660.0, 6200.0, 0.0, 520.0, COLOR_BRICK_WORN, COLOR_ROOF_TRIM)
-	_spawn_vault_obstacle(_world_geometry, Vector2(4450.0, 0.0), Vector2(54.0, 44.0), "chimney")
-	_spawn_vault_obstacle(_world_geometry, Vector2(5350.0, 0.0), Vector2(56.0, 44.0), "hvac")
+	# Edificio 1B aterrizado + UpdraftFan abriendo ruta superior por pasarela con cerchas + Zipline #1
+	add_grounded_building(_world_geometry, Rect2(3680.0, 0.0, 2520.0, 520.0), _style_dawn(COLOR_BRICK_WORN))
+	_spawn_updraft_fan(_world_geometry, Vector2(4060.0, 0.0), Vector2(120.0, 360.0), 3050.0, -760.0)
+	# Ruta alta sobre pasarela apoyada en pilares sobre 1B -> Zipline industrial #1 hacia edificio 1C
+	add_supported_bridge(_world_geometry, Rect2(4300.0, -250.0, 1460.0, 34.0), 0.0, {"fill": COLOR_DUCT_STEEL, "trim": UIKit.COLOR_CYAN})
+	_spawn_vault_obstacle(_world_geometry, Vector2(4740.0, -250.0), Vector2(44.0, 32.0), "crate", "small")
+	_spawn_vault_obstacle(_world_geometry, Vector2(5320.0, -250.0), Vector2(64.0, 46.0), "solar_array", "medium")
+	_spawn_zipline(_world_geometry, Vector2(5820.0, -320.0), Vector2(960.0, 195.0), "industrial")
 
-	# Azotea 1C hasta Checkpoint 1 (hueco 280 px)
-	_add_solid_platform(_world_geometry, 6480.0, 8900.0, -24.0, 540.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM)
-	_spawn_vault_obstacle(_world_geometry, Vector2(7350.0, -24.0), Vector2(56.0, 44.0), "hvac")
+	# Ruta base sobre edificio 1B
+	_spawn_vault_obstacle(_world_geometry, Vector2(4650.0, 0.0), Vector2(62.0, 60.0), "chimney", "large")
+	_spawn_vault_obstacle(_world_geometry, Vector2(5160.0, 0.0), Vector2(46.0, 34.0), "roof_hatch", "small")
+	_spawn_vault_obstacle(_world_geometry, Vector2(5680.0, 0.0), Vector2(56.0, 44.0), "hvac", "medium")
 
-	# Decoración y bandadas de palomas 2D
+	# Edificio 1C aterrizado hasta Checkpoint 1
+	add_grounded_building(_world_geometry, Rect2(6480.0, -24.0, 2420.0, 540.0), _style_dawn(COLOR_CONCRETE_WARM))
+	_spawn_vault_obstacle(_world_geometry, Vector2(7040.0, -24.0), Vector2(48.0, 26.0), "pipe_stack", "tiny")
+	_spawn_vault_obstacle(_world_geometry, Vector2(7620.0, -24.0), Vector2(56.0, 44.0), "hvac", "medium")
+	_spawn_vault_obstacle(_world_geometry, Vector2(8140.0, -24.0), Vector2(46.0, 34.0), "roof_hatch", "small")
+
 	_add_decorative_billboard(props_layer, Vector2(480.0, 0.0), "DAWN STEEL CO.")
+	add_rooftop_antenna_prop(props_layer, Vector2(3280.0, 0.0), 124.0, Color("#564D5E"), Color("#FFB300", 0.85))
+	add_rooftop_antenna_prop(props_layer, Vector2(6660.0, -24.0), 118.0, Color("#564D5E"), Color("#FFB300", 0.85))
+	add_hanging_cables_prop(props_layer, Vector2(3280.0, -108.0), Vector2(3820.0, -78.0), 38.0, Color("#2A2530", 0.78))
 	_add_decorative_clothesline(props_layer, Vector2(3980.0, 0.0), 260.0)
 	_add_pigeon_flock(props_layer, Vector2(640.0, 0.0))
 	_add_pigeon_flock(props_layer, Vector2(2620.0, 0.0))
 	_add_pigeon_flock(props_layer, Vector2(8050.0, -24.0))
 
 
-# --- Tramo 2: Descenso en lámina (25 % a 50 %, x = 8500..17000) ---
+# --- Tramo 2: Descenso en lámina y 3 rutas (25 % a 50 %, x = 8500..17000) ---
 
 func _build_section_2_sheet_metal_descent(props_layer: Parallax2D) -> void:
 	_spawn_checkpoint(_world_geometry, Vector2(8520.0, -24.0), 1)
 
-	# Techo inclinado #1 (~19.5° descendente para acelerar en Slide hacia Rush)
-	_add_slope_roof(_world_geometry, 8900.0, -24.0, 9900.0, 330.0, 120.0, COLOR_SHEET_METAL, UIKit.COLOR_AMBER)
+	# Galpón inclinado #1 aterrizado (~19.5° descendente para acelerar en Slide)
+	add_sloped_roof_building(_world_geometry, Vector2(8900.0, -24.0), Vector2(9900.0, 330.0), 48.0, {"roof": COLOR_SHEET_METAL, "fill": COLOR_CONCRETE_WARM, "trim": UIKit.COLOR_AMBER})
 
-	# Puente intermedio
-	_add_solid_platform(_world_geometry, 9900.0, 10550.0, 330.0, 420.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM)
-	_spawn_vault_obstacle(_world_geometry, Vector2(10220.0, 330.0), Vector2(54.0, 44.0), "chimney")
+	# Edificio intermedio aterrizado
+	add_grounded_building(_world_geometry, Rect2(9900.0, 330.0, 650.0, 420.0), _style_dawn(COLOR_CONCRETE_WARM))
+	_spawn_vault_obstacle(_world_geometry, Vector2(10220.0, 330.0), Vector2(62.0, 60.0), "chimney", "large")
 
-	# Techo inclinado #2 (~19.2° descendente)
-	_add_slope_roof(_world_geometry, 10550.0, 330.0, 11500.0, 660.0, 120.0, COLOR_SHEET_METAL, UIKit.COLOR_AMBER)
+	# Galpón inclinado #2 aterrizado
+	add_sloped_roof_building(_world_geometry, Vector2(10550.0, 330.0), Vector2(11500.0, 660.0), 48.0, {"roof": COLOR_SHEET_METAL, "fill": COLOR_BRICK_WORN, "trim": UIKit.COLOR_AMBER})
 
-	# Pista de despegue sobre avenida
-	_add_solid_platform(_world_geometry, 11500.0, 12050.0, 660.0, 420.0, COLOR_BRICK_WORN, UIKit.COLOR_AMBER)
+	# Edificio lanzadera aterrizado
+	add_grounded_building(_world_geometry, Rect2(11500.0, 660.0, 560.0, 420.0), _style_dawn(COLOR_BRICK_WORN, UIKit.COLOR_AMBER))
 
-	# RUTA DUAL sobre avenida (x = 12050..15240):
-	# Ruta alta: cartel metálico superior elevado para ejecutar Trick y conservar 100 % momentum
-	_add_solid_platform(_world_geometry, 12460.0, 13580.0, 590.0, 34.0, COLOR_RUST_METAL, UIKit.COLOR_CYAN, 4.0)
-	_add_solid_platform(_world_geometry, 14020.0, 14900.0, 660.0, 42.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM, 4.0)
+	# 3 RUTAS ELEGIBLES sobre la avenida (x = 12060..15240):
+	# Ruta 3 (baja): avenida/cornisa aterrizada (caída 380 px > 360 px -> premia Roll +20 %) con escalones apoyados
+	add_grounded_building(_world_geometry, Rect2(12260.0, 1040.0, 2100.0, 260.0), _style_dawn(COLOR_CONCRETE_WARM, UIKit.COLOR_AMBER))
+	add_supported_bridge(_world_geometry, Rect2(14450.0, 910.0, 310.0, 34.0), kill_y + 120.0, {"fill": COLOR_BRICK_WORN, "trim": COLOR_ROOF_TRIM})
+	add_supported_bridge(_world_geometry, Rect2(14880.0, 780.0, 280.0, 34.0), kill_y + 120.0, {"fill": COLOR_BRICK_WORN, "trim": COLOR_ROOF_TRIM})
 
-	# Ruta baja: cornisa inferior a y=1040 (caída de 380 px > 360 px -> exige Roll para +20 % y evitar stun)
-	_add_solid_platform(_world_geometry, 12260.0, 14320.0, 1040.0, 140.0, COLOR_CONCRETE_WARM, UIKit.COLOR_AMBER, 4.0)
-	_add_solid_platform(_world_geometry, 14450.0, 14760.0, 910.0, 40.0, COLOR_BRICK_WORN, COLOR_ROOF_TRIM, 3.0)
-	_add_solid_platform(_world_geometry, 14880.0, 15160.0, 780.0, 40.0, COLOR_BRICK_WORN, COLOR_ROOF_TRIM, 3.0)
+	# Ruta 2 (media): puente peatonal industrial con pilares bajando hasta la avenida inferior
+	add_supported_bridge(_world_geometry, Rect2(12460.0, 620.0, 1180.0, 34.0), 1040.0, {"fill": COLOR_RUST_METAL, "trim": UIKit.COLOR_CYAN})
+	add_supported_bridge(_world_geometry, Rect2(13960.0, 660.0, 980.0, 38.0), 1040.0, {"fill": COLOR_CONCRETE_WARM, "trim": COLOR_ROOF_TRIM})
 
-	# Azotea de reunión hacia Checkpoint 2
-	_add_solid_platform(_world_geometry, 15240.0, 18200.0, 660.0, 440.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM)
-	_spawn_vault_obstacle(_world_geometry, Vector2(15950.0, 660.0), Vector2(56.0, 44.0), "hvac")
+	# Ruta 1 (alta): cartel publicitario con armazón triangular anclado al puente + Zipline #2 veloz entre azoteas
+	add_anchored_structure(_world_geometry, Rect2(12720.0, 460.0, 620.0, 30.0), 620.0, "billboard", {"fill": COLOR_DUCT_STEEL, "trim": UIKit.COLOR_CYAN})
+	_spawn_zipline(_world_geometry, Vector2(13420.0, 410.0), Vector2(1820.0, 210.0), "industrial")
 
-	_add_decorative_billboard(props_layer, Vector2(12980.0, 590.0), "METRO EXPRESS")
+	# Edificio de reunión hacia Checkpoint 2 aterrizado
+	add_grounded_building(_world_geometry, Rect2(15240.0, 660.0, 2960.0, 440.0), _style_dawn(COLOR_CONCRETE_WARM))
+	_spawn_vault_obstacle(_world_geometry, Vector2(15820.0, 660.0), Vector2(60.0, 44.0), "skylight", "medium")
+	_spawn_vault_obstacle(_world_geometry, Vector2(16460.0, 660.0), Vector2(64.0, 46.0), "solar_array", "medium")
+
+	_add_decorative_billboard(props_layer, Vector2(13030.0, 460.0), "METRO EXPRESS")
+	add_rooftop_antenna_prop(props_layer, Vector2(15420.0, 660.0), 130.0, Color("#564D5E"), Color("#FFB300", 0.80))
 	_add_pigeon_flock(props_layer, Vector2(16520.0, 660.0))
 
 
-# --- Tramo 3: Calderas y andamios (50 % a 75 %, x = 17000..25500) ---
+# --- Tramo 3: Calderas, vapor reactivo y andamios (50 % a 75 %, x = 17000..25500) ---
 
 func _build_section_3_boilers_and_scaffolds(props_layer: Parallax2D) -> void:
 	_spawn_checkpoint(_world_geometry, Vector2(17020.0, 660.0), 2)
 
-	# Columnas de vapor verticales (CPUParticles2D, obstrucción visual no letal)
-	_add_steam_column(props_layer, Vector2(17550.0, 660.0))
-	_add_steam_column(props_layer, Vector2(18050.0, 660.0))
+	# Chorros de vapor reactivos (SteamVent) en zona de calderas + vapor decorativo
+	_spawn_steam_vent(_world_geometry, Vector2(17480.0, 660.0), 150.0, 42.0, Vector2.UP, 0.0)
+	_spawn_steam_vent(_world_geometry, Vector2(17960.0, 660.0), 150.0, 42.0, Vector2.UP, 1.5)
 
-	# Patio profundo letal #1 con 4 andamios colapsables encadenados (0.80 s)
+	# UpdraftFan #2 abriendo ruta alta de pasarela de calderas + SwingBar industrial sobre el patio de andamios
+	_spawn_updraft_fan(_world_geometry, Vector2(18120.0, 660.0), Vector2(115.0, 360.0), 3050.0, -760.0)
+	add_supported_bridge(_world_geometry, Rect2(18420.0, 370.0, 740.0, 32.0), kill_y + 120.0, {"fill": COLOR_DUCT_STEEL, "trim": UIKit.COLOR_AMBER})
+	_spawn_swing_bar(_world_geometry, Vector2(19660.0, 290.0), 112.0, 36.0)
+
+	# Ruta baja sobre 4 andamios colapsables (0.80 s)
 	_spawn_collapsible_scaffold(_world_geometry, Vector2(18540.0, 660.0), Vector2(224.0, 24.0), 0.80)
 	_spawn_collapsible_scaffold(_world_geometry, Vector2(19010.0, 648.0), Vector2(224.0, 24.0), 0.80)
 	_spawn_collapsible_scaffold(_world_geometry, Vector2(19480.0, 660.0), Vector2(224.0, 24.0), 0.80)
 	_spawn_collapsible_scaffold(_world_geometry, Vector2(19950.0, 648.0), Vector2(224.0, 24.0), 0.80)
 
-	# Azotea central de calderas
-	_add_solid_platform(_world_geometry, 20320.0, 22600.0, 660.0, 440.0, COLOR_RUST_METAL, COLOR_ROOF_TRIM)
-	_add_steam_column(props_layer, Vector2(20620.0, 660.0))
-	_spawn_vault_obstacle(_world_geometry, Vector2(21150.0, 660.0), Vector2(54.0, 44.0), "chimney")
-	_spawn_vault_obstacle(_world_geometry, Vector2(21950.0, 660.0), Vector2(56.0, 44.0), "hvac")
+	# Planta central de calderas aterrizada
+	add_grounded_building(_world_geometry, Rect2(20320.0, 660.0, 2280.0, 440.0), _style_dawn(COLOR_RUST_METAL))
+	_spawn_steam_vent(_world_geometry, Vector2(20720.0, 660.0), 155.0, 42.0, Vector2.UP, 0.75)
+	_spawn_vault_obstacle(_world_geometry, Vector2(21180.0, 660.0), Vector2(62.0, 60.0), "chimney", "large")
+	_spawn_vault_obstacle(_world_geometry, Vector2(21920.0, 660.0), Vector2(56.0, 44.0), "hvac", "medium")
 	_add_steam_column(props_layer, Vector2(22360.0, 660.0))
 
 	# Patio secundario con 2 andamios colapsables adicionales (0.80 s)
 	_spawn_collapsible_scaffold(_world_geometry, Vector2(22970.0, 650.0), Vector2(224.0, 24.0), 0.80)
 	_spawn_collapsible_scaffold(_world_geometry, Vector2(23490.0, 650.0), Vector2(224.0, 24.0), 0.80)
 
-	# Salida de calderas hacia Checkpoint 3
-	_add_solid_platform(_world_geometry, 23880.0, 25500.0, 660.0, 440.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM)
+	# Salida de calderas aterrizada hacia Checkpoint 3
+	add_grounded_building(_world_geometry, Rect2(23880.0, 660.0, 1620.0, 440.0), _style_dawn(COLOR_CONCRETE_WARM))
+	_spawn_vault_obstacle(_world_geometry, Vector2(24420.0, 660.0), Vector2(48.0, 26.0), "pipe_stack", "tiny")
+	add_hanging_cables_prop(props_layer, Vector2(22560.0, 560.0), Vector2(23940.0, 580.0), 46.0, Color("#2A2530", 0.74))
 	_add_steam_column(props_layer, Vector2(24650.0, 660.0))
 	_add_pigeon_flock(props_layer, Vector2(25050.0, 660.0))
 
 
-# --- Tramo 4: Sprint hacia la estación (75 % a 100 %, x = 25500..35400) ---
+# --- Tramo 4: Sprint hacia la estación con 3 rutas finales (75 % a 100 %, x = 25500..35400) ---
 
 func _build_section_4_station_sprint(props_layer: Parallax2D) -> void:
 	_spawn_checkpoint(_world_geometry, Vector2(25520.0, 660.0), 3)
+	add_route_branch_signpost(
+		props_layer,
+		Vector2(25690.0, 660.0),
+		"TECHO DEL TREN",
+		"CUBIERTA MEDIA",
+		"ANDÉN INFERIOR"
+	)
 
-	# Pista rápida con 4 tinacos consecutivos + pasarela de acero a 38 px + aceleración final
-	_add_solid_platform(_world_geometry, 25500.0, 32300.0, 660.0, 440.0, COLOR_CONCRETE_WARM, COLOR_ROOF_TRIM)
-	_spawn_vault_obstacle(_world_geometry, Vector2(26450.0, 660.0), Vector2(58.0, 46.0), "water_tank")
-	_spawn_vault_obstacle(_world_geometry, Vector2(27200.0, 660.0), Vector2(58.0, 46.0), "water_tank")
-	_spawn_vault_obstacle(_world_geometry, Vector2(27950.0, 660.0), Vector2(58.0, 46.0), "water_tank")
-	_spawn_vault_obstacle(_world_geometry, Vector2(28700.0, 660.0), Vector2(58.0, 46.0), "water_tank")
+	# Edificio terminal aterrizado con bóvedas variadas (incluye 4 water_tank consecutivos)
+	add_grounded_building(_world_geometry, Rect2(25500.0, 660.0, 3900.0, 440.0), _style_dawn(COLOR_CONCRETE_WARM))
+	# RUTA ALTA (velocidad/trucos): UpdraftFan + pasarela superior con bóvedas + tirolesa industrial al techo del tren
+	_spawn_updraft_fan(_world_geometry, Vector2(25880.0, 660.0), Vector2(160.0, 400.0), 4400.0, -920.0)
+	add_supported_bridge(_world_geometry, Rect2(26240.0, 420.0, 3020.0, 32.0), 660.0, {"fill": COLOR_DUCT_STEEL, "trim": UIKit.COLOR_CYAN})
+	_spawn_vault_obstacle(_world_geometry, Vector2(27120.0, 420.0), Vector2(44.0, 32.0), "crate", "small")
+	_spawn_vault_obstacle(_world_geometry, Vector2(28240.0, 420.0), Vector2(60.0, 44.0), "skylight", "medium")
 
-	# Pasarela de acero larga para Slide prolongado (38 px libres, señalización ámbar)
-	_add_overhead_duct(_world_geometry, 29450.0, 30350.0, 660.0 - 38.0, 82.0, COLOR_DUCT_STEEL)
+	# RUTA MEDIA (clásica/precisión): 4 water_tank + rampa aceleradora bajo pasarela + salto exacto 9 m (576 px)
+	_spawn_vault_obstacle(_world_geometry, Vector2(26260.0, 660.0), Vector2(44.0, 32.0), "crate", "small")
+	_spawn_vault_obstacle(_world_geometry, Vector2(26680.0, 660.0), Vector2(76.0, 64.0), "water_tank", "large")
+	_spawn_vault_obstacle(_world_geometry, Vector2(27300.0, 660.0), Vector2(76.0, 64.0), "water_tank", "large")
+	_spawn_vault_obstacle(_world_geometry, Vector2(27960.0, 660.0), Vector2(76.0, 64.0), "water_tank", "large")
+	_spawn_vault_obstacle(_world_geometry, Vector2(28620.0, 660.0), Vector2(76.0, 64.0), "water_tank", "large")
 
-	# Rampa final de impulso hacia la cornisa de lanzamiento (x = 32300..33500)
-	_add_slope_roof(_world_geometry, 32300.0, 660.0, 33000.0, 740.0, 120.0, COLOR_SHEET_METAL, UIKit.COLOR_AMBER)
-	_add_solid_platform(_world_geometry, 33000.0, 33500.0, 740.0, 360.0, COLOR_CONCRETE_WARM, UIKit.COLOR_CYAN, 5.0)
+	# Rampa descendente de lámina bajo pasarela de acero con soportes
+	add_sloped_roof_building(_world_geometry, Vector2(29400.0, 660.0), Vector2(30600.0, 740.0), 54.0, {"roof": COLOR_SHEET_METAL, "fill": COLOR_CONCRETE_WARM, "trim": UIKit.COLOR_AMBER})
+	add_anchored_structure(_world_geometry, Rect2(29520.0, 564.0, 900.0, 56.0), 700.0, "duct", {"fill": COLOR_DUCT_STEEL, "trim": UIKit.COLOR_AMBER})
 
-	# Salto final de 9 metros exactos (576 px: x = 33500 -> x = 34076) hacia el tren elevado
+	# Continuación de Ruta Alta apoyada en pilares hasta tirolesa industrial #3 -> techo del tren (y = 620)
+	add_supported_bridge(_world_geometry, Rect2(29620.0, 440.0, 2960.0, 30.0), 740.0, {"fill": COLOR_DUCT_STEEL, "trim": UIKit.COLOR_CYAN})
+	_spawn_vault_obstacle(_world_geometry, Vector2(31080.0, 440.0), Vector2(64.0, 46.0), "solar_array", "medium")
+	_spawn_zipline(_world_geometry, Vector2(32640.0, 400.0), Vector2(1500.0, 170.0), "industrial")
+
+	# Pista de Ruta Media sostenida sobre pilares (deja paso libre inferior para la Ruta Baja)
+	add_supported_bridge(_world_geometry, Rect2(30600.0, 740.0, 2900.0, 42.0), 956.0, {"fill": COLOR_CONCRETE_WARM, "trim": UIKit.COLOR_CYAN, "support": Color("#2E2A33")})
+	_spawn_vault_obstacle(_world_geometry, Vector2(31320.0, 740.0), Vector2(64.0, 46.0), "solar_array", "medium")
+	_spawn_vault_obstacle(_world_geometry, Vector2(31920.0, 740.0), Vector2(62.0, 60.0), "chimney", "large")
+	add_rooftop_antenna_prop(props_layer, Vector2(33240.0, 740.0), 132.0, Color("#564D5E"), Color("#00E5FF", 0.85))
+
+	# RUTA BAJA (técnica/andamios): balcón de servicio + corredor con SteamVent + 3 andamios (0.80 s) al andén inferior
+	add_anchored_structure(_world_geometry, Rect2(30680.0, 854.0, 380.0, 28.0), 956.0, "balcony", {"fill": COLOR_BRICK_WORN, "trim": UIKit.COLOR_AMBER})
+	add_grounded_building(_world_geometry, Rect2(31060.0, 956.0, 1300.0, 260.0), _style_dawn(COLOR_RUST_METAL, UIKit.COLOR_AMBER))
+	_spawn_steam_vent(_world_geometry, Vector2(31680.0, 956.0), 145.0, 42.0, Vector2.UP, 0.35)
+	_spawn_collapsible_scaffold(_world_geometry, Vector2(32620.0, 956.0), Vector2(224.0, 24.0), 0.80)
+	_spawn_collapsible_scaffold(_world_geometry, Vector2(33080.0, 956.0), Vector2(224.0, 24.0), 0.80)
+	_spawn_collapsible_scaffold(_world_geometry, Vector2(33560.0, 956.0), Vector2(224.0, 24.0), 0.80)
+
+	# Estación de tren elevado en 3 niveles (Techo y=620 / Tren y=788 / Andén y=956) + FinishBeacon multi-ruta
 	_build_elevated_train_station(props_layer, 34076.0, 788.0)
-	_spawn_finish_beacon(_world_geometry, Vector2(34320.0, 788.0))
+	_spawn_finish_beacon(_world_geometry, Vector2(34320.0, 956.0), 520.0, 690.0, 870.0, true)
 
 
 func _build_elevated_train_station(props_layer: Parallax2D, train_start_x: float, roof_y: float) -> void:
-	# Techo transitable del tren elevado detenido en la estación
-	_add_solid_platform(_world_geometry, train_start_x, train_start_x + 1320.0, roof_y, 128.0, Color("#26303D"), UIKit.COLOR_CYAN, 5.0)
+	var lower_platform_y: float = roof_y + 168.0
+	var upper_roof_y: float = roof_y - 168.0
 
-	# Ventanas iluminadas del tren elevado y columnas de vía
+	# Nivel inferior (Ruta baja): andén aterrizado de la estación
+	add_grounded_building(_world_geometry, Rect2(train_start_x - 30.0, lower_platform_y, 1400.0, 260.0), _style_dawn(Color("#323B48"), UIKit.COLOR_AMBER))
+	# Nivel medio (Ruta media): cubierta transitable del tren elevado apoyada sobre pilares hacia el andén
+	add_supported_bridge(_world_geometry, Rect2(train_start_x, roof_y, 1320.0, 46.0), lower_platform_y, {"fill": Color("#26303D"), "trim": UIKit.COLOR_CYAN, "trim_width": 5.0, "support": Color("#1E2530")})
+	# Nivel superior (Ruta alta): techo transitable de la marquesina del tren sobre columnas de estación
+	add_supported_bridge(_world_geometry, Rect2(train_start_x, upper_roof_y, 1320.0, 34.0), roof_y, {"fill": Color("#1F2633"), "trim": UIKit.COLOR_CYAN, "trim_width": 4.5, "support": Color("#18202B")})
+
 	for car_idx: int in range(3):
 		var car_x: float = train_start_x + 36.0 + float(car_idx) * 420.0
 		for win_idx: int in range(5):
 			var win: Polygon2D = Polygon2D.new()
-			win.color = Color("#00E5FF", 0.55)
+			win.color = Color("#00E5FF", 0.50)
 			var wx: float = car_x + float(win_idx) * 72.0
 			win.polygon = PackedVector2Array([
-				Vector2(wx, roof_y + 28.0),
-				Vector2(wx + 52.0, roof_y + 28.0),
-				Vector2(wx + 52.0, roof_y + 72.0),
-				Vector2(wx, roof_y + 72.0),
+				Vector2(wx, roof_y + 12.0),
+				Vector2(wx + 52.0, roof_y + 12.0),
+				Vector2(wx + 52.0, roof_y + 38.0),
+				Vector2(wx, roof_y + 38.0),
 			])
 			props_layer.add_child(win)
 
-	# Marquesina decorativa de la estación en el fondo
-	var canopy: Polygon2D = Polygon2D.new()
-	canopy.color = Color("#1F2633", 0.90)
-	canopy.polygon = PackedVector2Array([
-		Vector2(train_start_x - 40.0, roof_y - 260.0),
-		Vector2(train_start_x + 1360.0, roof_y - 260.0),
-		Vector2(train_start_x + 1360.0, roof_y - 236.0),
-		Vector2(train_start_x - 40.0, roof_y - 236.0),
-	])
-	props_layer.add_child(canopy)
+	# Señalización luminosa de los 3 accesos de la estación
+	for tag_cfg: Dictionary in [
+		{"txt": "RUTA ALTA · TECHO TREN", "y": upper_roof_y - 30.0, "col": UIKit.COLOR_CYAN},
+		{"txt": "RUTA MEDIA · CUBIERTA", "y": roof_y - 30.0, "col": UIKit.COLOR_WHITE},
+		{"txt": "RUTA BAJA · ANDÉN", "y": lower_platform_y - 30.0, "col": UIKit.COLOR_AMBER},
+	]:
+		var lbl: Label = UIKit.create_label(str(tag_cfg["txt"]), 12, tag_cfg["col"] as Color, HORIZONTAL_ALIGNMENT_LEFT)
+		lbl.position = Vector2(train_start_x + 36.0, float(tag_cfg["y"]))
+		lbl.size = Vector2(220.0, 22.0)
+		props_layer.add_child(lbl)
 
 
 # --- Helpers visuales de ambientación ---
@@ -508,7 +578,7 @@ func _create_circle_poly(center: Vector2, radius: float, segments: int, fill_col
 	var verts: PackedVector2Array = PackedVector2Array()
 	verts.resize(segments)
 	for i: int in range(segments):
-		var a: float = TAU * float(i) / float(segments)
-		verts[i] = center + Vector2(cos(a), sin(a)) * radius
+		var angle: float = TAU * float(i) / float(segments)
+		verts[i] = center + Vector2(cos(angle), sin(angle)) * radius
 	poly.polygon = verts
 	return poly

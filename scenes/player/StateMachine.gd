@@ -1,7 +1,7 @@
 class_name StateMachine
 extends Node
 
-## Máquina de estados finitos cerrada de 11 estados para el corredor 2D de Rush.
+## Máquina de estados finitos cerrada de 12 estados para el corredor 2D de Rush.
 ## Aplica la matriz anti-bloqueo oficial del GDD mediante ALLOWED_TRANSITIONS y guardas por estado.
 
 signal state_changed(previous_state: StringName, new_state: StringName)
@@ -17,6 +17,7 @@ const STATE_BAR_SWING: StringName = &"BarSwing"
 const STATE_AIR_DASH: StringName = &"AirDash"
 const STATE_TRICK: StringName = &"Trick"
 const STATE_ZIPLINE: StringName = &"Zipline"
+const STATE_LEDGE_GRAB: StringName = &"LedgeGrab"
 
 const ALL_STATE_NAMES: Array[StringName] = [
 	STATE_RUN,
@@ -30,12 +31,13 @@ const ALL_STATE_NAMES: Array[StringName] = [
 	STATE_AIR_DASH,
 	STATE_TRICK,
 	STATE_ZIPLINE,
+	STATE_LEDGE_GRAB,
 ]
 
 const ALLOWED_TRANSITIONS: Dictionary = {
 	&"Run": [&"Jump", &"Fall", &"Vault", &"Slide", &"WallRun", &"BarSwing", &"Zipline"],
-	&"Jump": [&"Fall", &"WallRun", &"BarSwing", &"Zipline", &"AirDash", &"Trick", &"Run", &"Roll"],
-	&"Fall": [&"Run", &"Roll", &"Jump", &"Vault", &"WallRun", &"BarSwing", &"Zipline", &"AirDash", &"Trick"],
+	&"Jump": [&"Fall", &"WallRun", &"BarSwing", &"Zipline", &"AirDash", &"Trick", &"Run", &"Roll", &"LedgeGrab"],
+	&"Fall": [&"Run", &"Roll", &"Jump", &"Vault", &"WallRun", &"BarSwing", &"Zipline", &"AirDash", &"Trick", &"LedgeGrab"],
 	&"Vault": [&"Run", &"Fall", &"AirDash"],
 	&"Slide": [&"Run", &"Jump", &"Fall"],
 	&"Roll": [&"Run", &"Slide", &"Jump", &"Fall"],
@@ -44,6 +46,7 @@ const ALLOWED_TRANSITIONS: Dictionary = {
 	&"Zipline": [&"Jump", &"Fall"],
 	&"AirDash": [&"Fall", &"Run", &"WallRun", &"BarSwing", &"Zipline"],
 	&"Trick": [&"Fall", &"Run"],
+	&"LedgeGrab": [&"Run", &"Jump", &"Fall", &"AirDash"],
 }
 
 var current_state: PlayerState = null

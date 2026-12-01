@@ -8,6 +8,7 @@ const GRUPO_HUD: StringName = &"ui_hud_speedrun"
 const GRUPO_PAUSA: StringName = &"ui_pause_menu"
 const GRUPO_RESULTADOS: StringName = &"ui_level_results"
 const GRUPO_REBIND: StringName = &"ui_rebind_capturers"
+const GRUPO_CONTROLES: StringName = &"ui_controls_overlay"
 
 # --- Paleta oficial de alto contraste del GDD ---
 const COLOR_BG_DARK: Color = Color("#0D1117")
@@ -198,3 +199,49 @@ static func format_action_bindings(action_name: StringName) -> String:
 	if parts.is_empty():
 		return "Sin asignar"
 	return " / ".join(parts)
+
+
+static func format_action_bindings_compact(action_name: StringName) -> String:
+	if not InputMap.has_action(action_name):
+		return "—"
+	var events: Array[InputEvent] = InputMap.action_get_events(action_name)
+	var parts: PackedStringArray = PackedStringArray()
+	for ev: InputEvent in events:
+		var token: String = _format_compact_event(ev)
+		if not token.is_empty() and not parts.has(token):
+			parts.append(token)
+	if parts.is_empty():
+		return "—"
+	return " / ".join(parts)
+
+
+static func _format_compact_event(event: InputEvent) -> String:
+	if event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		var code: Key = key_ev.keycode if key_ev.keycode != KEY_NONE else key_ev.physical_keycode
+		if code == KEY_LEFT:
+			return "←"
+		if code == KEY_RIGHT:
+			return "→"
+		if code == KEY_UP:
+			return "↑"
+		if code == KEY_DOWN:
+			return "↓"
+		if code == KEY_ESCAPE:
+			return "ESC"
+		if code == KEY_SPACE:
+			return "ESPACIO"
+		if code == KEY_SHIFT:
+			return "SHIFT"
+		return OS.get_keycode_string(code).to_upper()
+	if event is InputEventMouseButton:
+		var mouse_ev: InputEventMouseButton = event as InputEventMouseButton
+		if mouse_ev.button_index == MOUSE_BUTTON_RIGHT:
+			return "CLIC DER."
+		if mouse_ev.button_index == MOUSE_BUTTON_LEFT:
+			return "CLIC IZQ."
+		return "RATÓN B%d" % int(mouse_ev.button_index)
+	if event is InputEventJoypadButton:
+		var joy_ev: InputEventJoypadButton = event as InputEventJoypadButton
+		return "PAD B%d" % int(joy_ev.button_index)
+	return ""
